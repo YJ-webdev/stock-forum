@@ -259,6 +259,19 @@ export function RelativeStocks({
   const labels = MARKET_TABLE_LABELS[language];
   const statisticsLabels = STATISTICS_LABELS[language];
 
+  const hasCrypto = items.some((item) => item.assetType === "crypto");
+
+  const isCryptoOnly =
+    items.length > 0 && items.every((item) => item.assetType === "crypto");
+
+  const referenceLabel = isCryptoOnly
+    ? labels.ago_24h
+    : hasCrypto
+      ? labels.reference
+      : labels.prev;
+
+  const percentLabel = isCryptoOnly ? labels.percent_24h : labels.percent;
+
   const [returnRefreshVersion, setReturnRefreshVersion] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [voteCache, setVoteCache] = useState<
@@ -575,14 +588,14 @@ export function RelativeStocks({
                     : "w-[32%] pr-4 text-right md:w-[10%] md:py-3 md:pr-0"
                 }
               >
-                {labels.prev}
+                {referenceLabel}
               </th>
 
               <th
                 scope="col"
                 className="hidden truncate text-right md:table-cell md:w-[10%]"
               >
-                {labels.percent}
+                {percentLabel}
               </th>
 
               <th
@@ -802,7 +815,7 @@ function RelativeStockRow({
             <NumberSkeleton className="w-24" />
           ) : (
             <Numeric decimals={decimals}>
-              {priceQuote?.previousClose ?? "—"}
+              {priceQuote?.referencePrice ?? "—"}
             </Numeric>
           )}
         </div>
@@ -1169,13 +1182,13 @@ function RelativeSparkline({ item }: { item: MarketSymbolItem }) {
 
 function LoadedRelativeSparkline({ item }: { item: MarketSymbolItem }) {
   const { data, loading, error } = useMarketQuote(
-    item.providerSymbol ?? item.symbol,
+    item.symbol,
     item.name,
     "1D",
     item.displaySymbol,
     item.assetType,
     300_000,
-    "15m",
+    item.assetType === "crypto" ? "5m" : "15m",
   );
 
   const { sessionStartMs, sessionEndMs } = useMemo(
@@ -1194,7 +1207,7 @@ function LoadedRelativeSparkline({ item }: { item: MarketSymbolItem }) {
   return (
     <TrendSparkline
       data={data.history}
-      previousClose={data.previousClose}
+      referencePrice={data.referencePrice}
       isPositive={data.isPositive}
       lunchStartMs={data.lunchStartMs}
       lunchEndMs={data.lunchEndMs}

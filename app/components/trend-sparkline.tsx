@@ -9,7 +9,7 @@ interface TrendSparklineProps {
   width?: number;
   height?: number;
 
-  previousClose?: number | null;
+  referencePrice?: number | null;
 
   sessionStartMs?: number | null;
   sessionEndMs?: number | null;
@@ -23,7 +23,7 @@ export function TrendSparkline({
   isPositive = true,
   width = 120,
   height = 40,
-  previousClose,
+  referencePrice,
   sessionStartMs,
   sessionEndMs,
   lunchStartMs,
@@ -69,13 +69,15 @@ export function TrendSparkline({
 
   const prices = points.map((point) => point.price);
 
-  const validPreviousClose =
-    typeof previousClose === "number" && Number.isFinite(previousClose)
-      ? previousClose
+  const validReferencePrice =
+    typeof referencePrice === "number" &&
+    Number.isFinite(referencePrice) &&
+    referencePrice > 0
+      ? referencePrice
       : null;
 
   const rangePrices =
-    validPreviousClose !== null ? [...prices, validPreviousClose] : prices;
+    validReferencePrice !== null ? [...prices, validReferencePrice] : prices;
 
   const minPrice = Math.min(...rangePrices);
   const maxPrice = Math.max(...rangePrices);
@@ -89,8 +91,8 @@ export function TrendSparkline({
     return chartBottom - ((price - minPrice) / priceRange) * plotHeight;
   }
 
-  const previousCloseY =
-    validPreviousClose !== null ? getY(validPreviousClose) : null;
+  const referencePriceY =
+    validReferencePrice !== null ? getY(validReferencePrice) : null;
 
   // --------------------------------------------------
   // TIME RANGE
@@ -250,14 +252,14 @@ export function TrendSparkline({
         </linearGradient>
       </defs>
 
-      {/* PREVIOUS CLOSE */}
+      {/* REFERENCE PRICE */}
 
-      {previousCloseY !== null && (
+      {referencePriceY !== null && (
         <line
           x1={paddingX}
-          y1={previousCloseY}
+          y1={referencePriceY}
           x2={paddingX + plotWidth}
-          y2={previousCloseY}
+          y2={referencePriceY}
           stroke="currentColor"
           strokeDasharray="2 2"
           strokeWidth="1.25"

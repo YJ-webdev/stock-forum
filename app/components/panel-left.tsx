@@ -45,14 +45,14 @@ export default function PanelLeft({ comments, popularBoards }: PanelLeftProps) {
 
         <section aria-labelledby={commentsHeadingId} className="p-4">
           <h2 id={commentsHeadingId} className="sr-only">
-            {labels.most_liked_comments}
+            {labels.notable_comments}
           </h2>
 
           <p
             aria-hidden="true"
             className="mb-2 truncate text-xs font-normal tracking-wider text-muted-foreground/50"
           >
-            {labels.most_liked_comments}
+            {labels.notable_comments}
           </p>
 
           {comments.length > 0 ? (

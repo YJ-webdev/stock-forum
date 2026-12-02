@@ -4,7 +4,11 @@ import { memo, useMemo } from "react";
 import { TrendingDown, TrendingUp } from "lucide-react";
 
 import { resolveLanguage } from "@/lib/data/languages";
-import { MARKET_DETAIL_LABELS, MARKET_LABELS } from "@/lib/data/translations";
+import {
+  MARKET_DETAIL_LABELS,
+  MARKET_LABELS,
+  MARKET_TABLE_LABELS,
+} from "@/lib/data/translations";
 
 import { Numeric } from "./numeric";
 
@@ -15,6 +19,7 @@ export interface MarketDetailHeaderProps {
   percent: string;
   isPositive: boolean;
   selectedRange: string;
+  referenceType?: "previousClose" | "24hAgo";
   updatedAt?: number | string;
   onAddToList?: () => void;
   exchangeTimezone: string;
@@ -32,28 +37,41 @@ const changeFormatter = new Intl.NumberFormat("en-US", {
   signDisplay: "exceptZero",
 });
 
-function formatSignedNumber(value: string, percentage = false) {
+function parseNumber(value: string): number | null {
   const normalized = value.replace(/[,%]/g, "").trim();
-  if (!normalized) return value;
+
+  if (!normalized) return null;
+
   const number = Number(normalized);
-  if (!Number.isFinite(number)) return value;
+
+  return Number.isFinite(number) ? number : null;
+}
+
+function formatSignedNumber(value: string, percentage = false) {
+  const number = parseNumber(value);
+
+  if (number === null) return "—";
+
   return `${changeFormatter.format(number)}${percentage ? "%" : ""}`;
 }
 
 export const MarketDetailHeader = memo(function MarketDetailHeader({
   rawPrice,
   value,
-  change = "+0.00",
-  percent = "+0.00%",
+  change = "—",
+  percent = "—",
   isPositive,
   selectedRange = "1D",
+  referenceType,
   updatedAt,
   exchangeTimezone,
   currentUser,
 }: MarketDetailHeaderProps) {
   const language = resolveLanguage(currentUser?.language);
+
   const marketLabels = MARKET_LABELS[language];
   const detailLabels = MARKET_DETAIL_LABELS[language];
+  const tableLabels = MARKET_TABLE_LABELS[language];
 
   const displayPrice =
     value ??
@@ -82,17 +100,31 @@ export const MarketDetailHeader = memo(function MarketDetailHeader({
 
   const timestamp = useMemo(() => {
     if (updatedAt === undefined) return "—";
+
     const date = new Date(updatedAt);
+
     if (!Number.isFinite(date.getTime())) return "—";
+
     return timestampFormatter?.format(date) ?? date.toISOString();
   }, [updatedAt, timestampFormatter]);
 
-  const rangeLabel =
-    detailLabels.ranges[selectedRange] ?? detailLabels.ranges["1D"];
+  const isRolling24h = selectedRange === "1D" && referenceType === "24hAgo";
+
+  const rangeLabel = isRolling24h
+    ? tableLabels.percent_24h.replace("%", "").trim()
+    : (detailLabels.ranges[selectedRange] ?? detailLabels.ranges["1D"]);
+
+  const percentValue = parseNumber(percent);
+  const hasChange = percentValue !== null;
+
   const TrendIcon = isPositive ? TrendingUp : TrendingDown;
-  const colorClass = isPositive
-    ? "text-emerald-600 dark:text-emerald-400"
-    : "text-[#cf0000] dark:text-[#ff4545]";
+
+  const colorClass =
+    !hasChange || percentValue === 0
+      ? "text-zinc-500 dark:text-zinc-400"
+      : isPositive
+        ? "text-emerald-600 dark:text-emerald-400"
+        : "text-[#cf0000] dark:text-[#ff4545]";
 
   return (
     <div className="flex min-w-0 items-center gap-3 px-4">
@@ -105,9 +137,14 @@ export const MarketDetailHeader = memo(function MarketDetailHeader({
           <div
             className={`flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-lg ${colorClass}`}
           >
-            <TrendIcon className="size-5 shrink-0" aria-hidden="true" />
+            {hasChange && percentValue !== 0 && (
+              <TrendIcon className="size-5 shrink-0" aria-hidden="true" />
+            )}
+
             <span className="jakarta">{formatSignedNumber(percent, true)}</span>
+
             <span className="jakarta">({formatSignedNumber(change)})</span>
+
             <span className="jakarta whitespace-nowrap text-sm">
               {rangeLabel}
             </span>
@@ -116,9 +153,13 @@ export const MarketDetailHeader = memo(function MarketDetailHeader({
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-normal text-zinc-500 dark:text-zinc-400">
           <span>{timestamp}</span>
+
           <span aria-hidden="true">·</span>
+
           <span>{marketLabels.data_delayed.replace("{minutes}", "15")}</span>
+
           <span aria-hidden="true">·</span>
+
           <button
             type="button"
             onClick={() => window.alert(detailLabels.disclaimer_message)}

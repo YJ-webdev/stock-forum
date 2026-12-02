@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { resolveLanguage } from "@/lib/data/languages";
-import { MARKET_LABELS } from "@/lib/data/translations";
+import { MARKET_LABELS, MARKET_TABLE_LABELS } from "@/lib/data/translations";
 import type { SelectedRange } from "@/app/hooks/useMarketQuote";
 
 export type ChartType = "line" | "area" | "candle";
@@ -42,7 +42,9 @@ export interface DetailChartProps {
   isPositive: boolean;
   isClosed: boolean;
   range: string;
-  previousClose?: number;
+  referencePrice?: number;
+  referenceType?: "previousClose" | "24hAgo";
+  rangeBasePrice?: number;
 
   lunchStartMs?: number | null;
   lunchEndMs?: number | null;
@@ -74,6 +76,7 @@ function formatTooltipDate(
   range: string,
   exchangeTimezone?: string,
   language = "en",
+  rolling24h = false,
 ) {
   const date = new Date(timestampMs);
 
@@ -98,7 +101,7 @@ function formatTooltipDate(
     }).format(date);
   }
 
-  if (range === "5D") {
+  if (range === "5D" || rolling24h) {
     return new Intl.DateTimeFormat(language, {
       ...options,
       month: "short",
@@ -124,7 +127,9 @@ export function DetailChart({
   isPositive,
   isClosed,
   range,
-  previousClose,
+  referencePrice,
+  referenceType,
+  rangeBasePrice,
   lunchStartMs,
   lunchEndMs,
   exchangeTimezone,
@@ -345,7 +350,7 @@ export function DetailChart({
     x: number;
     y: number;
     price: number;
-    percentChange: number;
+    percentChange: number | null;
     timeStr: string;
     index: number;
   } | null>(null);
@@ -685,9 +690,12 @@ export function DetailChart({
   // PRICE RANGE
   // --------------------------------------------------
 
-  const validPreviousClose =
-    typeof previousClose === "number" && Number.isFinite(previousClose)
-      ? previousClose
+  const validReferencePrice =
+    is1D &&
+    typeof referencePrice === "number" &&
+    Number.isFinite(referencePrice) &&
+    referencePrice > 0
+      ? referencePrice
       : undefined;
 
   const visibleData = data.filter((point) => {
@@ -709,14 +717,14 @@ export function DetailChart({
     return values;
   });
 
-  const includePreviousClose =
+  const includeReferencePrice =
     range === "1D" &&
-    validPreviousClose !== undefined &&
+    validReferencePrice !== undefined &&
     viewport.start === 0 &&
     viewport.end === 1;
 
-  const scaleValues = includePreviousClose
-    ? [...priceValues, validPreviousClose]
+  const scaleValues = includeReferencePrice
+    ? [...priceValues, validReferencePrice]
     : priceValues;
 
   const rawMin = Math.min(...scaleValues);
@@ -756,7 +764,13 @@ export function DetailChart({
 
   const priceRange = max - min || tickStep;
 
-  const baselinePrice = validPreviousClose ?? data[0].price;
+  const baselinePrice = is1D
+    ? validReferencePrice
+    : typeof rangeBasePrice === "number" &&
+        Number.isFinite(rangeBasePrice) &&
+        rangeBasePrice > 0
+      ? rangeBasePrice
+      : undefined;
 
   function getY(price: number) {
     return (
@@ -1235,24 +1249,24 @@ export function DetailChart({
   }
 
   // --------------------------------------------------
-  // PREVIOUS CLOSE / COLOR
+  // REFERENCE PRICE / COLOR
   // --------------------------------------------------
 
-  const previousCloseY =
-    validPreviousClose !== undefined ? getY(validPreviousClose) : null;
-  const showPreviousClose =
-    previousCloseY !== null &&
-    previousCloseY >= paddingTop &&
-    previousCloseY <= chartBottom;
+  const referencePriceY =
+    validReferencePrice !== undefined ? getY(validReferencePrice) : null;
+  const showReferencePrice =
+    referencePriceY !== null &&
+    referencePriceY >= paddingTop &&
+    referencePriceY <= chartBottom;
 
   const currentPriceY = getY(data[data.length - 1].price);
 
-  const previousCloseLabelY =
-    previousCloseY !== null &&
-    Math.abs(currentPriceY - (previousCloseY - 15)) < 18
-      ? previousCloseY + 22
-      : previousCloseY !== null
-        ? previousCloseY - 15
+  const referencePriceLabelY =
+    referencePriceY !== null &&
+    Math.abs(currentPriceY - (referencePriceY - 15)) < 18
+      ? referencePriceY + 22
+      : referencePriceY !== null
+        ? referencePriceY - 15
         : 0;
 
   const darkMode =
@@ -1305,9 +1319,9 @@ export function DetailChart({
     }
 
     const percentChange =
-      baselinePrice !== 0
+      baselinePrice !== undefined
         ? ((closest.price - baselinePrice) / baselinePrice) * 100
-        : 0;
+        : null;
 
     setHoveredPoint({
       x: closest.x,
@@ -1320,6 +1334,7 @@ export function DetailChart({
         range,
         exchangeTimezone,
         language,
+        is1D && referenceType === "24hAgo",
       ),
     });
   }
@@ -1567,13 +1582,16 @@ export function DetailChart({
               </span>
               <span
                 className={
-                  hoveredPoint.percentChange >= 0
-                    ? "whitespace-nowrap text-emerald-700 dark:text-emerald-400"
-                    : "whitespace-nowrap text-[#cf0000] dark:text-[#ff4f4f]"
+                  hoveredPoint.percentChange === null
+                    ? "whitespace-nowrap text-zinc-500 dark:text-zinc-400"
+                    : hoveredPoint.percentChange >= 0
+                      ? "whitespace-nowrap text-emerald-700 dark:text-emerald-400"
+                      : "whitespace-nowrap text-[#cf0000] dark:text-[#ff4f4f]"
                 }
               >
-                ({hoveredPoint.percentChange >= 0 ? "+" : ""}
-                {hoveredPoint.percentChange.toFixed(2)}%)
+                {hoveredPoint.percentChange === null
+                  ? "(—)"
+                  : `(${hoveredPoint.percentChange >= 0 ? "+" : ""}${hoveredPoint.percentChange.toFixed(2)}%)`}
               </span>
             </>
           )}
@@ -1796,15 +1814,15 @@ export function DetailChart({
             </text>
           ))}
 
-          {/* PREVIOUS CLOSE */}
+          {/* REFERENCE PRICE */}
 
-          {validPreviousClose !== undefined && showPreviousClose && (
+          {validReferencePrice !== undefined && showReferencePrice && (
             <g>
               <line
                 x1={paddingLeft}
-                y1={previousCloseY}
+                y1={referencePriceY}
                 x2={chartRight}
-                y2={previousCloseY}
+                y2={referencePriceY}
                 stroke="#94a3b8"
                 strokeDasharray="2 3"
                 strokeWidth="1.5"
@@ -2012,22 +2030,25 @@ export function DetailChart({
             </g>
           )}
 
-          {/* PREVIOUS CLOSE LABEL — above chart and crosshair */}
-          {typeof validPreviousClose === "number" &&
-            Number.isFinite(validPreviousClose) &&
-            typeof previousCloseY === "number" &&
-            Number.isFinite(previousCloseY) &&
-            showPreviousClose && (
+          {/* REFERENCE PRICE LABEL — above chart and crosshair */}
+          {typeof validReferencePrice === "number" &&
+            Number.isFinite(validReferencePrice) &&
+            typeof referencePriceY === "number" &&
+            Number.isFinite(referencePriceY) &&
+            showReferencePrice && (
               <text
                 x={chartRight - 10}
-                y={previousCloseLabelY}
+                y={referencePriceLabelY}
                 textAnchor="end"
                 pointerEvents="none"
                 className="jakarta fill-zinc-800 text-[12px] dark:fill-zinc-100 dark:font-light"
               >
-                {marketLabels.prev_close}:{" "}
+                {referenceType === "24hAgo"
+                  ? MARKET_TABLE_LABELS[resolveLanguage(userLanguage)].ago_24h
+                  : marketLabels.prev_close}
+                :{" "}
                 <tspan className="font-bold">
-                  {validPreviousClose.toLocaleString("en-US", {
+                  {validReferencePrice.toLocaleString("en-US", {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
                   })}

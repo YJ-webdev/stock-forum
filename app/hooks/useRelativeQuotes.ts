@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 export interface RelativeQuote {
   price: number;
   previousClose: number | null;
+  referencePrice: number | null;
+  referenceType: "previousClose" | "24hAgo";
   change: number | null;
   percent: number | null;
 }

@@ -266,7 +266,12 @@ export default function MarketPageClient({
   const selectedDisplaySymbol = symbolMeta?.displaySymbol ?? selectedSymbol;
   const selectedAssetType = symbolMeta?.assetType ?? "index";
   const canPredict = selectedAssetType === "index";
-  const chartInterval = activeRange === "1D" ? "1m" : undefined;
+  const chartInterval =
+    activeRange === "1D"
+      ? selectedAssetType === "crypto"
+        ? "5m"
+        : "1m"
+      : undefined;
 
   const { data } = useMarketQuote(
     selectedSymbol,
@@ -277,7 +282,7 @@ export default function MarketPageClient({
     60_000,
     chartInterval,
     true,
-    activeRange === "1D" && chartInterval === "1m" ? initialMarketQuote : null,
+    activeRange === "1D" ? initialMarketQuote : null,
   );
 
   const { sessionStartMs, sessionEndMs } = useMemo(
@@ -805,6 +810,7 @@ export default function MarketPageClient({
               selectedRange={activeRange}
               exchangeTimezone={exchangeTimezone}
               currentUser={user}
+              referenceType={data.referenceType}
             />
 
             {!showDetailChart && (
@@ -828,7 +834,7 @@ export default function MarketPageClient({
                   <TrendSparkline
                     data={data.history}
                     isPositive={data.isPositive}
-                    previousClose={data.previousClose}
+                    referencePrice={data.referencePrice}
                     sessionStartMs={sessionStartMs}
                     sessionEndMs={sessionEndMs}
                     lunchStartMs={
@@ -850,7 +856,9 @@ export default function MarketPageClient({
                   history={data.history}
                   isPositive={data.isPositive}
                   isClosed={data.isClosed}
-                  previousClose={data.previousClose}
+                  referencePrice={data.referencePrice}
+                  referenceType={data.referenceType}
+                  rangeBasePrice={data.rangeBasePrice}
                   sessionStartMs={sessionStartMs}
                   sessionEndMs={sessionEndMs}
                   lunchStartMs={activeRange === "1D" ? data.lunchStartMs : null}

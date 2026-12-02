@@ -2883,7 +2883,10 @@ export const MARKET_TABLE_LABELS: Record<
     trend: string;
     today: string;
     prev: string;
+    reference: string;
+    ago_24h: string;
     percent: string;
+    percent_24h: string;
     change: string;
     statistics: string;
     vote: string;
@@ -2892,9 +2895,12 @@ export const MARKET_TABLE_LABELS: Record<
   en: {
     asset: "Asset",
     trend: "Trend",
-    today: "Today",
+    today: "Current",
     prev: "Prev",
-    percent: "24h %",
+    reference: "Reference",
+    ago_24h: "24h ago",
+    percent: "Change %",
+    percent_24h: "24h %",
     change: "Change",
     statistics: "Statistics",
     vote: "Vote",
@@ -2904,7 +2910,10 @@ export const MARKET_TABLE_LABELS: Record<
     trend: "추세",
     today: "현재가",
     prev: "전일 종가",
-    percent: "24시간 %",
+    reference: "기준가",
+    ago_24h: "24시간 전",
+    percent: "등락률",
+    percent_24h: "24시간 %",
     change: "등락",
     statistics: "통계",
     vote: "투표",
@@ -2914,8 +2923,11 @@ export const MARKET_TABLE_LABELS: Record<
     trend: "推移",
     today: "現在値",
     prev: "前日終値",
-    percent: "24時間 %",
-    change: "前日比",
+    reference: "基準値",
+    ago_24h: "24時間前",
+    percent: "騰落率",
+    percent_24h: "24時間 %",
+    change: "騰落幅",
     statistics: "統計",
     vote: "投票",
   },
@@ -2924,7 +2936,10 @@ export const MARKET_TABLE_LABELS: Record<
     trend: "走势",
     today: "现价",
     prev: "前收盘",
-    percent: "24小时 %",
+    reference: "参考价",
+    ago_24h: "24小时前",
+    percent: "涨跌幅",
+    percent_24h: "24小时 %",
     change: "涨跌",
     statistics: "统计",
     vote: "投票",
@@ -2932,9 +2947,12 @@ export const MARKET_TABLE_LABELS: Record<
   de: {
     asset: "Anlage",
     trend: "Trend",
-    today: "Heute",
+    today: "Aktuell",
     prev: "Vortag",
-    percent: "24 Std. %",
+    reference: "Referenz",
+    ago_24h: "Vor 24 Std.",
+    percent: "Änd. %",
+    percent_24h: "24 Std. %",
     change: "Änderung",
     statistics: "Statistik",
     vote: "Abstimmung",
@@ -2942,9 +2960,12 @@ export const MARKET_TABLE_LABELS: Record<
   fr: {
     asset: "Actif",
     trend: "Tendance",
-    today: "Aujourd’hui",
+    today: "Actuel",
     prev: "Clôture préc.",
-    percent: "24 h %",
+    reference: "Référence",
+    ago_24h: "Il y a 24 h",
+    percent: "Var. %",
+    percent_24h: "24 h %",
     change: "Variation",
     statistics: "Statistiques",
     vote: "Vote",
@@ -2952,9 +2973,12 @@ export const MARKET_TABLE_LABELS: Record<
   es: {
     asset: "Activo",
     trend: "Tendencia",
-    today: "Hoy",
+    today: "Actual",
     prev: "Cierre ant.",
-    percent: "24 h %",
+    reference: "Referencia",
+    ago_24h: "Hace 24 h",
+    percent: "Cambio %",
+    percent_24h: "24 h %",
     change: "Cambio",
     statistics: "Estadísticas",
     vote: "Voto",
@@ -2962,9 +2986,12 @@ export const MARKET_TABLE_LABELS: Record<
   pt: {
     asset: "Ativo",
     trend: "Tendência",
-    today: "Hoje",
+    today: "Atual",
     prev: "Fech. ant.",
-    percent: "24 h %",
+    reference: "Referência",
+    ago_24h: "Há 24 h",
+    percent: "Var. %",
+    percent_24h: "24 h %",
     change: "Variação",
     statistics: "Estatísticas",
     vote: "Voto",
@@ -2972,9 +2999,12 @@ export const MARKET_TABLE_LABELS: Record<
   it: {
     asset: "Attività",
     trend: "Andamento",
-    today: "Oggi",
+    today: "Attuale",
     prev: "Chiusura prec.",
-    percent: "24 h %",
+    reference: "Riferimento",
+    ago_24h: "24 h fa",
+    percent: "Var. %",
+    percent_24h: "24 h %",
     change: "Variazione",
     statistics: "Statistiche",
     vote: "Voto",
@@ -2982,9 +3012,12 @@ export const MARKET_TABLE_LABELS: Record<
   ru: {
     asset: "Актив",
     trend: "Тренд",
-    today: "Сегодня",
+    today: "Текущая",
     prev: "Пред. закр.",
-    percent: "24 ч %",
+    reference: "Базовая цена",
+    ago_24h: "24 ч назад",
+    percent: "Изм. %",
+    percent_24h: "24 ч %",
     change: "Изменение",
     statistics: "Статистика",
     vote: "Голосование",
@@ -2992,9 +3025,12 @@ export const MARKET_TABLE_LABELS: Record<
   ar: {
     asset: "الأصل",
     trend: "الاتجاه",
-    today: "اليوم",
+    today: "السعر الحالي",
     prev: "الإغلاق السابق",
-    percent: "24 ساعة %",
+    reference: "السعر المرجعي",
+    ago_24h: "قبل 24 ساعة",
+    percent: "التغير %",
+    percent_24h: "24 ساعة %",
     change: "التغير",
     statistics: "الإحصاءات",
     vote: "التصويت",
@@ -3002,9 +3038,12 @@ export const MARKET_TABLE_LABELS: Record<
   hi: {
     asset: "परिसंपत्ति",
     trend: "रुझान",
-    today: "आज",
+    today: "वर्तमान भाव",
     prev: "पिछला बंद",
-    percent: "24 घंटे %",
+    reference: "संदर्भ मूल्य",
+    ago_24h: "24 घंटे पहले",
+    percent: "बदलाव %",
+    percent_24h: "24 घंटे %",
     change: "बदलाव",
     statistics: "आँकड़े",
     vote: "मतदान",
@@ -3015,68 +3054,68 @@ export const PANEL_LEFT_LABELS: Record<
   Language,
   {
     popular_boards: string;
-    most_liked_comments: string;
+    notable_comments: string;
     no_comments: string;
   }
 > = {
   en: {
     popular_boards: "Popular boards",
-    most_liked_comments: "Most liked comments",
+    notable_comments: "Notable comments",
     no_comments: "No comments yet.",
   },
   ko: {
     popular_boards: "인기 게시판",
-    most_liked_comments: "인기 댓글",
+    notable_comments: "주목할 만한 댓글",
     no_comments: "댓글 없음",
   },
   ja: {
     popular_boards: "人気の掲示板",
-    most_liked_comments: "人気のコメント",
+    notable_comments: "注目のコメント",
     no_comments: "コメントなし",
   },
   zh: {
     popular_boards: "热门讨论区",
-    most_liked_comments: "热门评论",
+    notable_comments: "值得关注的评论",
     no_comments: "暂无评论",
   },
   de: {
     popular_boards: "Beliebte Foren",
-    most_liked_comments: "Beliebte Kommentare",
+    notable_comments: "Bemerkenswerte Kommentare",
     no_comments: "Keine Kommentare",
   },
   fr: {
     popular_boards: "Forums populaires",
-    most_liked_comments: "Commentaires populaires",
+    notable_comments: "Commentaires à découvrir",
     no_comments: "Aucun commentaire",
   },
   es: {
     popular_boards: "Foros populares",
-    most_liked_comments: "Comentarios populares",
+    notable_comments: "Comentarios destacados",
     no_comments: "Sin comentarios",
   },
   pt: {
     popular_boards: "Fóruns populares",
-    most_liked_comments: "Comentários populares",
+    notable_comments: "Comentários em destaque",
     no_comments: "Sem comentários",
   },
   it: {
     popular_boards: "Forum popolari",
-    most_liked_comments: "Commenti popolari",
+    notable_comments: "Commenti in evidenza",
     no_comments: "Nessun commento",
   },
   ru: {
     popular_boards: "Популярные форумы",
-    most_liked_comments: "Популярные комментарии",
+    notable_comments: "Примечательные комментарии",
     no_comments: "Нет комментариев",
   },
   ar: {
     popular_boards: "المنتديات الرائجة",
-    most_liked_comments: "التعليقات الرائجة",
+    notable_comments: "تعليقات جديرة بالاهتمام",
     no_comments: "لا تعليقات",
   },
   hi: {
     popular_boards: "लोकप्रिय फ़ोरम",
-    most_liked_comments: "लोकप्रिय टिप्पणियाँ",
+    notable_comments: "उल्लेखनीय टिप्पणियाँ",
     no_comments: "कोई टिप्पणी नहीं",
   },
 };

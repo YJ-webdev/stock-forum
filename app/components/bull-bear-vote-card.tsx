@@ -242,7 +242,7 @@ export function BullBearVoteCard({
               <TrendSparkline
                 data={data.history}
                 isPositive={data.isPositive}
-                previousClose={data.previousClose}
+                referencePrice={data.referencePrice}
                 sessionStartMs={sessionStartMs}
                 sessionEndMs={sessionEndMs}
                 width={180}

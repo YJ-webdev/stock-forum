@@ -58,6 +58,9 @@ export interface MarketItem {
   history: ChartPoint[];
   rawPrice: number;
   previousClose?: number;
+  referencePrice?: number;
+  referenceType?: "previousClose" | "24hAgo";
+  rangeBasePrice?: number;
   updatedAt?: number | string;
   exchangeTimezone?: string;
   isClosed: boolean;

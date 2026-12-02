@@ -5,10 +5,14 @@ import type {
   MarketItem,
 } from "@/app/hooks/useMarketQuote";
 
+import type { ReferenceType } from "@/lib/server/market-candles";
+
 export interface MarketCandlesData {
   points?: ChartPoint[];
   currentPrice?: number;
   previousClose?: number;
+  referencePrice?: number | null;
+  referenceType?: ReferenceType;
   rangeBasePrice?: number | null;
   isClosed?: boolean;
   marketOpenMs?: number | null;
@@ -48,44 +52,79 @@ export function buildMarketQuote({
     .sort((a, b) => a.timestampMs - b.timestampMs);
 
   const last = points.at(-1);
+
   const currentPrice = validPrice(candles.currentPrice)
     ? candles.currentPrice
     : last?.price;
-  if (!validPrice(currentPrice))
+
+  if (!validPrice(currentPrice)) {
     throw new Error("No valid market price available");
+  }
 
   const previousClose = validPrice(candles.previousClose)
     ? candles.previousClose
     : undefined;
+
+  const referenceType: ReferenceType | undefined =
+    range === "1D"
+      ? assetType === "crypto"
+        ? "24hAgo"
+        : "previousClose"
+      : undefined;
+
+  const referencePrice =
+    range !== "1D"
+      ? undefined
+      : validPrice(candles.referencePrice)
+        ? candles.referencePrice
+        : assetType === "crypto"
+          ? undefined
+          : previousClose;
+
   const first = points[0];
+
   const firstPrice = validPrice(first?.open) ? first.open : first?.price;
-  const rangeBase = validPrice(candles.rangeBasePrice)
-    ? candles.rangeBasePrice
-    : undefined;
-  const base =
-    range === "1D" ? (previousClose ?? firstPrice) : (rangeBase ?? firstPrice);
+
+  const rangeBasePrice =
+    range === "1D"
+      ? referencePrice
+      : validPrice(candles.rangeBasePrice)
+        ? candles.rangeBasePrice
+        : firstPrice;
 
   // A missing baseline is unknown, not a fabricated 0% return.
-  const hasBase = validPrice(base);
-  const change = hasBase ? currentPrice - base : null;
-  const percent = hasBase ? (change! / base) * 100 : null;
+  const base = validPrice(rangeBasePrice) ? rangeBasePrice : null;
+
+  const change = base === null ? null : currentPrice - base;
+
+  const percent = base === null ? null : ((currentPrice - base) / base) * 100;
+
   const decimals = assetType === "currency" ? 4 : 2;
+
   const signed = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(2)}`;
 
   return {
     id: symbol,
     name,
     displaySymbol,
+
     value: currentPrice.toLocaleString("en-US", {
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals,
     }),
+
     change: change === null ? "—" : signed(change),
     percent: percent === null ? "—" : `${signed(percent)}%`,
     isPositive: percent !== null && percent >= 0,
+
     history: points,
     rawPrice: currentPrice,
+
     previousClose,
+    referencePrice,
+    referenceType,
+    rangeBasePrice,
+
     isClosed: candles.isClosed ?? true,
     marketOpenMs: candles.marketOpenMs ?? null,
     marketCloseMs: candles.marketCloseMs ?? null,

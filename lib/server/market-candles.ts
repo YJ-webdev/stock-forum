@@ -11,6 +11,8 @@ import {
 const yahoo = new YahooFinance();
 const DAY = 86_400_000;
 
+export type ReferenceType = "previousClose" | "24hAgo";
+
 type Interval =
   | "1m"
   | "2m"
@@ -165,11 +167,18 @@ export async function getMarketCandles(
     throw new Error(`Unsupported chart range: ${range}`);
   const market = ALL_MARKET_SYMBOLS.find((item) => item.symbol === rawSymbol);
   const symbol = market?.providerSymbol ?? rawSymbol;
-  const interval: Interval = ["1Y", "5Y", "MAX"].includes(range)
-    ? intervals[range]
-    : requestedInterval && allowed.has(requestedInterval as Interval)
-      ? (requestedInterval as Interval)
-      : intervals[range];
+
+  const isCrypto = market?.assetType === "crypto";
+  const isRolling24h = isCrypto && range === "1D";
+
+  const interval: Interval = isRolling24h
+    ? "5m"
+    : ["1Y", "5Y", "MAX"].includes(range)
+      ? intervals[range]
+      : requestedInterval && allowed.has(requestedInterval as Interval)
+        ? (requestedInterval as Interval)
+        : intervals[range];
+
   const now = new Date();
 
   // No Next.js data cache: each request checks Yahoo directly.
@@ -212,14 +221,38 @@ export async function getMarketCandles(
     .sort((a, b) => a.timestampMs - b.timestampMs);
 
   let points = candles;
+  let rollingReferencePrice: number | null = null;
+
   if (range === "1D" && candles.length) {
-    const lastDay = exchangeDay(
-      candles[candles.length - 1].timestampMs,
-      timezone,
-    );
-    points = candles.filter(
-      (c) => exchangeDay(c.timestampMs, timezone) === lastDay,
-    );
+    const latest = candles[candles.length - 1];
+
+    if (isRolling24h) {
+      const cutoff = latest.timestampMs - DAY;
+
+      const reference = candles
+        .slice()
+        .reverse()
+        .find((candle) => candle.timestampMs <= cutoff);
+
+      // Allow a maximum five-minute tolerance.
+      const intervalMs = 5 * 60_000;
+
+      if (
+        reference &&
+        price(reference.price) &&
+        cutoff - reference.timestampMs <= intervalMs
+      ) {
+        rollingReferencePrice = reference.price;
+      }
+
+      points = candles.filter((candle) => candle.timestampMs >= cutoff);
+    } else {
+      const lastDay = exchangeDay(latest.timestampMs, timezone);
+
+      points = candles.filter(
+        (candle) => exchangeDay(candle.timestampMs, timezone) === lastDay,
+      );
+    }
   }
   if (range === "5D" && candles.length) {
     const days = [
@@ -242,10 +275,12 @@ export async function getMarketCandles(
     Number.isFinite(quoteTime) &&
     quoteTime >= last.timestampMs &&
     (range !== "1D" ||
-      exchangeDay(quoteTime, timezone) ===
-        exchangeDay(last.timestampMs, timezone))
+      (!isRolling24h &&
+        exchangeDay(quoteTime, timezone) ===
+          exchangeDay(last.timestampMs, timezone)))
       ? quote.regularMarketPrice
       : undefined;
+
   const currentPrice = quoteCurrent ?? last.price;
 
   // Quote's official previous close is preferred; never derive it from intraday candles.
@@ -261,10 +296,14 @@ export async function getMarketCandles(
         ? chart.meta.previousClose
         : null;
 
-  // Longer-range returns use the first visible candle's open as an explicit approximation.
-  // This avoids a second query with independently cached data.
-  const rangeBasePrice = range === "1D" ? previousClose : points[0].open;
-  const base = rangeBasePrice && rangeBasePrice > 0 ? rangeBasePrice : null;
+  const referenceType: ReferenceType | undefined =
+    range !== "1D" ? undefined : isCrypto ? "24hAgo" : "previousClose";
+
+  const referencePrice =
+    range !== "1D" ? null : isCrypto ? rollingReferencePrice : previousClose;
+
+  const rangeBasePrice = range === "1D" ? referencePrice : points[0].open;
+  const base = price(rangeBasePrice) ? rangeBasePrice : null;
   const change = base === null ? null : ((currentPrice - base) / base) * 100;
   const session = sessionState(market, now);
 
@@ -301,22 +340,31 @@ export async function getMarketCandles(
     points,
     currentPrice,
     previousClose: previousClose ?? undefined,
+
+    referencePrice: referencePrice ?? undefined,
+    referenceType,
     rangeBasePrice,
-    dailyChangePercent:
-      previousClose && previousClose > 0
-        ? ((currentPrice - previousClose) / previousClose) * 100
-        : null,
+
+    dailyChangePercent: price(referencePrice)
+      ? ((currentPrice - referencePrice) / referencePrice) * 100
+      : null,
+
     rangeChangePercent: change,
+
     ...session,
+
     requestedSymbol: rawSymbol,
     providerSymbol: symbol,
     exchangeTimezone: timezone,
-    updatedAt:
-      Number.isFinite(quoteTime) && quoteCurrent !== undefined
+
+    updatedAt: isRolling24h
+      ? last.timestampMs
+      : Number.isFinite(quoteTime) && quoteCurrent !== undefined
         ? quoteTime
         : Number.isFinite(metaTime) && metaTime >= last.timestampMs
           ? metaTime
           : last.timestampMs,
+
     lunchStartMs,
     lunchEndMs,
   };
