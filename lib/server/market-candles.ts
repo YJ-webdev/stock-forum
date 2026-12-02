@@ -1,5 +1,6 @@
 import "server-only";
 
+import { unstable_cache } from "next/cache";
 import YahooFinance from "yahoo-finance2";
 import { TZDate } from "@date-fns/tz";
 import { ALL_MARKET_SYMBOLS, TRADING_HOURS } from "@/lib/data/market-symbols";
@@ -158,31 +159,29 @@ function sessionState(
   };
 }
 
-export async function getMarketCandles(
-  rawSymbol = "^GSPC",
-  range = "1D",
-  requestedInterval?: string | null,
+function resolveInterval(
+  range: string,
+  requestedInterval: string | null | undefined,
+  isCrypto: boolean,
+): Interval {
+  if (isCrypto && range === "1D") return "5m";
+  if (["1Y", "5Y", "MAX"].includes(range)) return intervals[range];
+  return requestedInterval && allowed.has(requestedInterval as Interval)
+    ? (requestedInterval as Interval)
+    : intervals[range];
+}
+
+async function fetchMarketCandles(
+  rawSymbol: string,
+  range: string,
+  interval: Interval,
 ) {
-  if (!(range in intervals))
-    throw new Error(`Unsupported chart range: ${range}`);
   const market = ALL_MARKET_SYMBOLS.find((item) => item.symbol === rawSymbol);
   const symbol = market?.providerSymbol ?? rawSymbol;
-
   const isCrypto = market?.assetType === "crypto";
   const isRolling24h = isCrypto && range === "1D";
-
-  const interval: Interval = isRolling24h
-    ? "5m"
-    : ["1Y", "5Y", "MAX"].includes(range)
-      ? intervals[range]
-      : requestedInterval && allowed.has(requestedInterval as Interval)
-        ? (requestedInterval as Interval)
-        : intervals[range];
-
   const now = new Date();
 
-  // No Next.js data cache: each request checks Yahoo directly.
-  // These requests may fail or be delayed by the upstream provider.
   const query = {
     period1: startDate(range, now),
     interval,
@@ -368,6 +367,46 @@ export async function getMarketCandles(
     lunchStartMs,
     lunchEndMs,
   };
+}
+
+// Cache only public market data, never user-specific information.
+const cachedIntradayCandles = unstable_cache(
+  fetchMarketCandles,
+  ["market-candles-v1-intraday"],
+  { revalidate: 60 },
+);
+
+const cachedHistoricalCandles = unstable_cache(
+  fetchMarketCandles,
+  ["market-candles-v1-history"],
+  { revalidate: 300 },
+);
+
+export async function getMarketCandles(
+  rawSymbol = "^GSPC",
+  range = "1D",
+  requestedInterval?: string | null,
+) {
+  if (!Object.prototype.hasOwnProperty.call(intervals, range)) {
+    throw new Error(`Unsupported chart range: ${range}`);
+  }
+
+  const market = ALL_MARKET_SYMBOLS.find((item) => item.symbol === rawSymbol);
+  if (!market) throw new Error(`Unsupported market symbol: ${rawSymbol}`);
+
+  const interval = resolveInterval(
+    range,
+    requestedInterval,
+    market.assetType === "crypto",
+  );
+
+  const cached =
+    range === "1D" ? cachedIntradayCandles : cachedHistoricalCandles;
+
+  const data = await cached(rawSymbol, range, interval);
+
+  // Session status must reflect the current time, not the cached fetch time.
+  return { ...data, ...sessionState(market, new Date()) };
 }
 
 /** Server-rendered initial data uses exactly the same market service as the API. */

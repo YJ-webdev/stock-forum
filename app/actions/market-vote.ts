@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
+import { unstable_cache, updateTag } from "next/cache";
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -170,6 +171,56 @@ async function getVoterIdentity(
   };
 }
 
+const VOTE_CACHE_SECONDS = 60;
+
+function voteCacheTag(symbol: string, sessionMs: number) {
+  return `market-votes:${symbol}:${sessionMs}`;
+}
+
+function validateStatsMarket(symbol: string) {
+  if (
+    !ALL_MARKET_SYMBOLS.some(
+      (market) => market.symbol === symbol && market.assetType === "index",
+    )
+  ) {
+    throw new Error("Invalid prediction market.");
+  }
+}
+
+type MarketSessionKey = { symbol: string; sessionMs: number };
+
+function getCachedVoteCounts(markets: MarketSessionKey[]) {
+  return unstable_cache(
+    async (keys: MarketSessionKey[]) =>
+      prisma.prediction.groupBy({
+        by: ["symbol", "direction"],
+        where: {
+          OR: keys.map(({ symbol, sessionMs }) => ({
+            symbol,
+            sessionDate: new Date(sessionMs),
+          })),
+        },
+        _count: { _all: true },
+      }),
+    ["market-vote-counts-v1"],
+    {
+      revalidate: VOTE_CACHE_SECONDS,
+      tags: markets.map(({ symbol, sessionMs }) =>
+        voteCacheTag(symbol, sessionMs),
+      ),
+    },
+  )(markets);
+}
+
+function invalidateVoteStats(symbol: string, sessionDate: Date) {
+  // The vote is already committed. A cache failure must not report it as failed.
+  try {
+    updateTag(voteCacheTag(symbol, sessionDate.getTime()));
+  } catch (error) {
+    console.error("Failed to invalidate market vote cache:", error);
+  }
+}
+
 export async function getMarketVoteListStats({
   markets,
 }: {
@@ -180,9 +231,14 @@ export async function getMarketVoteListStats({
 }): Promise<MarketVoteListStatsMap> {
   if (markets.length === 0) return {};
 
+  if (markets.length > 100) {
+    throw new Error("Too many prediction markets.");
+  }
+
   const sessionsBySymbol = new Map<string, number>();
 
   for (const market of markets) {
+    validateStatsMarket(market.symbol);
     validateSessionDate(market.sessionDate);
 
     const timestamp = market.sessionDate.getTime();
@@ -197,9 +253,13 @@ export async function getMarketVoteListStats({
 
   const identity = await getVoterIdentity();
 
-  const marketConditions = markets.map(({ symbol, sessionDate }) => ({
+  const keys = [...sessionsBySymbol.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([symbol, sessionMs]) => ({ symbol, sessionMs }));
+
+  const marketConditions = keys.map(({ symbol, sessionMs }) => ({
     symbol,
-    sessionDate,
+    sessionDate: new Date(sessionMs),
   }));
 
   const myVoterCondition: Prisma.PredictionWhereInput | null = identity
@@ -209,15 +269,7 @@ export async function getMarketVoteListStats({
     : null;
 
   const [predictions, myPredictions] = await Promise.all([
-    prisma.prediction.groupBy({
-      by: ["symbol", "direction"],
-      where: {
-        OR: marketConditions,
-      },
-      _count: {
-        _all: true,
-      },
-    }),
+    getCachedVoteCounts(keys),
 
     myVoterCondition
       ? prisma.prediction.findMany({
@@ -317,16 +369,24 @@ export async function getMarketVoteStats({
 }: GetMarketVoteStatsInput): Promise<MarketVoteStats> {
   validateSessionDate(sessionDate);
 
-  const groupedPredictions = await prisma.prediction.groupBy({
-    by: ["direction", "nationality"],
-    where: {
-      symbol,
-      sessionDate,
+  validateStatsMarket(symbol);
+
+  const groupedPredictions = await unstable_cache(
+    async (marketSymbol: string, sessionMs: number) =>
+      prisma.prediction.groupBy({
+        by: ["direction", "nationality"],
+        where: {
+          symbol: marketSymbol,
+          sessionDate: new Date(sessionMs),
+        },
+        _count: { _all: true },
+      }),
+    ["market-vote-nationalities-v1"],
+    {
+      revalidate: VOTE_CACHE_SECONDS,
+      tags: [voteCacheTag(symbol, sessionDate.getTime())],
     },
-    _count: {
-      _all: true,
-    },
-  });
+  )(symbol, sessionDate.getTime());
 
   let bullVotes = 0;
   let bearVotes = 0;
@@ -614,6 +674,7 @@ export async function submitMarketVote({
       };
     });
 
+    invalidateVoteStats(symbol, sessionDate);
     return result;
   } catch (error) {
     if (
@@ -671,7 +732,7 @@ export async function updateMarketVote({
 
   const uniqueWhere = getPredictionUniqueWhere(identity, symbol, sessionDate);
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const memberId = identity.userId;
 
     if (memberId !== null) {
@@ -899,4 +960,10 @@ export async function updateMarketVote({
       changed,
     };
   });
+
+  if (result.changed) {
+    invalidateVoteStats(symbol, sessionDate);
+  }
+
+  return result;
 }

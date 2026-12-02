@@ -29,6 +29,8 @@ interface SparklineSession {
   sessionEndMs: number | null;
 }
 
+const QUOTE_REFRESH_MS = 60_000;
+
 const MARKET_BY_SYMBOL = new Map(
   ALL_MARKET_SYMBOLS.map((market) => [market.symbol, market]),
 );
@@ -71,7 +73,7 @@ function getSparklineSession(
     return EMPTY_SESSION;
   }
 
-  // Use the latest candle's exchange-local date, not today's date.
+  // Use the latest candle's exchange-local date.
   const date = new TZDate(latestTimestamp, schedule.timezone);
 
   const openMinutes = openHour * 60 + openMinute;
@@ -126,34 +128,39 @@ export function BullBearVoteCard({
   userLanguage,
 }: BullBearVoteCardProps) {
   const cardRef = useRef<HTMLElement>(null);
-  const [quoteEnabled, setQuoteEnabled] = useState(false);
+
+  const [nearViewport, setNearViewport] = useState(false);
+  const [hasBeenVisible, setHasBeenVisible] = useState(false);
 
   const language = resolveLanguage(userLanguage);
   const chartLabels = CHART_LABELS[language];
 
-  // Fetch quotes only when the card approaches the visible area.
+  // Keep observing the card after its initial appearance.
   useEffect(() => {
     const card = cardRef.current;
+
     if (!card) return;
 
     if (typeof IntersectionObserver === "undefined") {
-      setQuoteEnabled(true);
+      setNearViewport(true);
+      setHasBeenVisible(true);
       return;
     }
 
-    const scrollContainer = card.closest("[data-carousel-card]")?.parentElement
-      ?.parentElement;
-
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (!entry?.isIntersecting) return;
+        const visible = entry?.isIntersecting ?? false;
 
-        setQuoteEnabled(true);
-        observer.disconnect();
+        setNearViewport(visible);
+
+        if (visible) {
+          setHasBeenVisible(true);
+        }
       },
       {
-        root: scrollContainer ?? null,
-        rootMargin: "0px 200px",
+        root: null,
+        rootMargin: "150px 200px",
+        threshold: 0,
       },
     );
 
@@ -163,21 +170,23 @@ export function BullBearVoteCard({
   }, []);
 
   const { data, loading, error } = useMarketQuote(
-    market.providerSymbol ?? market.symbol,
+    market.symbol,
     market.name,
     "1D",
     market.displaySymbol,
     market.assetType,
-    60_000,
+    QUOTE_REFRESH_MS,
     "5m",
-    quoteEnabled,
+    nearViewport,
   );
 
   const isQuoteLoading = !data && !error;
+
   const hasChartData =
     data?.history.some(({ price }) => Number.isFinite(price)) ?? false;
 
-  const showVoting = quoteEnabled && market.assetType === "index";
+  // Keep previously mounted voting components and their state.
+  const showVoting = hasBeenVisible && market.assetType === "index";
 
   const { sessionStartMs, sessionEndMs } = useMemo(
     () =>
@@ -195,7 +204,7 @@ export function BullBearVoteCard({
     <article
       ref={cardRef}
       data-tour="predict"
-      aria-busy={loading && !data}
+      aria-busy={nearViewport && loading && !data}
       className="relative w-44 shrink-0 text-zinc-900 dark:text-zinc-100"
     >
       <header>
@@ -268,14 +277,15 @@ export function BullBearVoteCard({
               <MarketSentiment
                 symbol={market.symbol}
                 userLanguage={language}
-                enabled={quoteEnabled}
+                enabled={nearViewport}
               />
+
               <MarketVoteButton
                 marketName={market.name}
                 symbol={market.symbol}
                 initialVote={initialVote}
                 initialVoteSessionKey={initialVoteSessionKey}
-                enabled={quoteEnabled}
+                enabled={nearViewport}
               />
             </div>
           )}

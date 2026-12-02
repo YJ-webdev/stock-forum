@@ -77,41 +77,51 @@ export function MarketSentiment({
   const isMarketOpen = currentSession?.isMarketOpen ?? null;
   const predictionMs = currentSession?.predictionMs ?? null;
 
-  // Recalculate the trading session without rerendering when it is unchanged.
+  // Recalculate the trading session locally.
   useEffect(() => {
     if (!enabled) return;
 
     function updateSession() {
       const next = getSentimentSession(symbol);
+
       setSession((previous) =>
         isSameSession(previous, next) ? previous : next,
       );
     }
 
     function updateVisibleSession() {
-      if (document.visibilityState === "visible") updateSession();
+      if (!document.hidden) {
+        updateSession();
+      }
     }
 
     updateSession();
+
     const timer = window.setInterval(updateVisibleSession, SESSION_REFRESH_MS);
+
     document.addEventListener("visibilitychange", updateVisibleSession);
 
     return () => {
       window.clearInterval(timer);
+
       document.removeEventListener("visibilitychange", updateVisibleSession);
     };
   }, [symbol, enabled]);
 
-  // Fetch at session changes and on return; poll while the market is closed.
+  // Fetch on session changes and poll while voting is available.
   useEffect(() => {
-    if (!enabled || isMarketOpen === null || predictionMs === null) return;
+    if (!enabled || isMarketOpen === null || predictionMs === null) {
+      return;
+    }
 
     const sessionMs = predictionMs;
+
     let cancelled = false;
     let fetching = false;
 
     function matchesCurrentSession() {
       const current = getSentimentSession(symbol);
+
       return (
         current.predictionMs === sessionMs &&
         current.isMarketOpen === isMarketOpen
@@ -119,7 +129,16 @@ export function MarketSentiment({
     }
 
     async function loadSentiment() {
-      if (cancelled || fetching || !matchesCurrentSession()) return;
+      if (
+        cancelled ||
+        fetching ||
+        document.hidden ||
+        !navigator.onLine ||
+        !matchesCurrentSession()
+      ) {
+        return;
+      }
+
       fetching = true;
 
       try {
@@ -129,30 +148,51 @@ export function MarketSentiment({
           viewerId,
         });
 
-        if (cancelled || !matchesCurrentSession()) return;
-        setResult({ viewerId, symbol, predictionMs: sessionMs, stats });
+        if (cancelled || !matchesCurrentSession()) {
+          return;
+        }
+
+        setResult({
+          viewerId,
+          symbol,
+          predictionMs: sessionMs,
+          stats,
+        });
       } catch {
-        // Keep the last successful result for this viewer and session.
+        // Preserve the last successful result for this viewer and session.
       } finally {
         fetching = false;
       }
     }
 
     function refreshVisibleSentiment() {
-      if (document.visibilityState === "visible") void loadSentiment();
+      if (!document.hidden && navigator.onLine) {
+        void loadSentiment();
+      }
     }
 
+    // Load once when the session or viewer changes.
     void loadSentiment();
+
+    // Voting is closed during market hours.
     const timer = isMarketOpen
       ? null
       : window.setInterval(refreshVisibleSentiment, SENTIMENT_REFRESH_MS);
 
     document.addEventListener("visibilitychange", refreshVisibleSentiment);
 
+    window.addEventListener("online", refreshVisibleSentiment);
+
     return () => {
       cancelled = true;
-      if (timer !== null) window.clearInterval(timer);
+
+      if (timer !== null) {
+        window.clearInterval(timer);
+      }
+
       document.removeEventListener("visibilitychange", refreshVisibleSentiment);
+
+      window.removeEventListener("online", refreshVisibleSentiment);
     };
   }, [symbol, isMarketOpen, predictionMs, enabled, viewerId]);
 
@@ -179,6 +219,7 @@ export function MarketSentiment({
       ? `Bull: ${bullPercent}%\nBear: ${bearPercent}%\n${labels.votes}: ${stats.totalVotes.toLocaleString(language)}`
       : labels.no_vote_yet
     : "";
+
   return (
     <div className="w-full">
       <div
@@ -197,6 +238,7 @@ export function MarketSentiment({
               {bullPercent > 0 && (
                 <span className="font-normal">{bullPercent}%</span>
               )}
+
               {bearPercent > 0 && (
                 <span className="font-normal dark:font-light">
                   {bearPercent}%
@@ -219,6 +261,7 @@ export function MarketSentiment({
               className={`${BAR_CLASS} bg-[#4bbd82]/50`}
               style={{ width: `${bullPercent}%` }}
             />
+
             <div
               className={`${BAR_CLASS} bg-[#f07197]/50`}
               style={{ width: `${bearPercent}%` }}

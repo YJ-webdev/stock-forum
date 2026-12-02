@@ -19,7 +19,7 @@ interface QuoteState {
   error: string | null;
 }
 
-const POLL_MS = 30_000;
+const POLL_MS = 60_000;
 const TIMEOUT_MS = 15_000;
 
 export function useRelativeQuotes(symbols: string[]) {

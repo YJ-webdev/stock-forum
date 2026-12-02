@@ -306,7 +306,7 @@ export function RelativeStocks({
     let lastRefreshMs = 0;
 
     function refreshOnReturn() {
-      if (document.visibilityState !== "visible") return;
+      if (document.hidden || !navigator.onLine) return;
       // The active prediction popup handles its own state and save refresh.
       if (document.querySelector('[id^="overview-prediction-"]')) return;
       const currentTime = Date.now();
@@ -320,10 +320,12 @@ export function RelativeStocks({
     window.addEventListener("focus", refreshOnReturn);
     document.addEventListener("visibilitychange", refreshOnReturn);
     window.addEventListener("pageshow", refreshOnReturn);
+    window.addEventListener("online", refreshOnReturn);
     return () => {
       window.removeEventListener("focus", refreshOnReturn);
       document.removeEventListener("visibilitychange", refreshOnReturn);
       window.removeEventListener("pageshow", refreshOnReturn);
+      window.removeEventListener("online", refreshOnReturn);
     };
   }, []);
 
@@ -332,7 +334,7 @@ export function RelativeStocks({
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setNow(Date.now());
+      if (!document.hidden) setNow(Date.now());
     }, 30_000);
 
     return () => window.clearInterval(timer);
@@ -430,6 +432,8 @@ export function RelativeStocks({
   }
 
   useEffect(() => {
+    if (document.hidden || !navigator.onLine) return;
+
     const allRequests = JSON.parse(votingRequestKey) as VotingRequest[];
     const requests = allRequests.filter((request) => {
       const key = JSON.stringify([
@@ -1131,14 +1135,12 @@ function useDesktopScreen() {
 function RelativeSparkline({ item }: { item: MarketSymbolItem }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [nearViewport, setNearViewport] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   useEffect(() => {
-    if (nearViewport) {
-      return;
-    }
-
     if (!("IntersectionObserver" in window)) {
       setNearViewport(true);
+      setHasLoaded(true);
       return;
     }
 
@@ -1150,10 +1152,9 @@ function RelativeSparkline({ item }: { item: MarketSymbolItem }) {
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setNearViewport(true);
-          observer.disconnect();
-        }
+        const visible = entries.some((entry) => entry.isIntersecting);
+        setNearViewport(visible);
+        if (visible) setHasLoaded(true);
       },
       {
         rootMargin: "150px 0px",
@@ -1164,15 +1165,15 @@ function RelativeSparkline({ item }: { item: MarketSymbolItem }) {
     observer.observe(container);
 
     return () => observer.disconnect();
-  }, [nearViewport]);
+  }, []);
 
   return (
     <div
       ref={containerRef}
       className="flex h-10 w-full items-center justify-center"
     >
-      {nearViewport ? (
-        <LoadedRelativeSparkline item={item} />
+      {hasLoaded ? (
+        <LoadedRelativeSparkline item={item} enabled={nearViewport} />
       ) : (
         <SparklineSkeleton />
       )}
@@ -1180,7 +1181,13 @@ function RelativeSparkline({ item }: { item: MarketSymbolItem }) {
   );
 }
 
-function LoadedRelativeSparkline({ item }: { item: MarketSymbolItem }) {
+function LoadedRelativeSparkline({
+  item,
+  enabled,
+}: {
+  item: MarketSymbolItem;
+  enabled: boolean;
+}) {
   const { data, loading, error } = useMarketQuote(
     item.symbol,
     item.name,
@@ -1188,7 +1195,8 @@ function LoadedRelativeSparkline({ item }: { item: MarketSymbolItem }) {
     item.displaySymbol,
     item.assetType,
     300_000,
-    item.assetType === "crypto" ? "5m" : "15m",
+    "5m",
+    enabled,
   );
 
   const { sessionStartMs, sessionEndMs } = useMemo(

@@ -76,10 +76,96 @@ interface QuoteState {
   error: string | null;
 }
 
-function getRefreshInterval(range: ChartRange, requestedInterval: number) {
-  const defaultInterval = range === "1D" || range === "5D" ? 60_000 : 300_000;
+const INTRADAY_REFRESH_MS = 60_000;
+const HISTORICAL_REFRESH_MS = 300_000;
+const CLOSED_REFRESH_MS = 300_000;
+const CLOSE_GRACE_MS = 30 * 60_000;
+const REQUEST_TIMEOUT_MS = 30_000;
 
-  return requestedInterval > 0 ? requestedInterval : defaultInterval;
+function getRefreshInterval(range: ChartRange, requestedInterval: number) {
+  const minimumInterval =
+    range === "1D" ? INTRADAY_REFRESH_MS : HISTORICAL_REFRESH_MS;
+
+  const requested =
+    Number.isFinite(requestedInterval) && requestedInterval > 0
+      ? requestedInterval
+      : minimumInterval;
+
+  return Math.max(minimumInterval, requested);
+}
+
+function getNextRefreshInterval(
+  data: MarketItem | null,
+  assetType: AssetType,
+  baseInterval: number,
+) {
+  if (!data || !data.isClosed) {
+    return baseInterval;
+  }
+
+  if (assetType === "crypto" || assetType === "commodity") {
+    return baseInterval;
+  }
+
+  if (assetType === "currency") {
+    return Math.max(baseInterval, CLOSED_REFRESH_MS);
+  }
+
+  const closeMs = data.marketCloseMs;
+
+  if (
+    typeof closeMs === "number" &&
+    Number.isFinite(closeMs) &&
+    Date.now() >= closeMs + CLOSE_GRACE_MS
+  ) {
+    return Math.max(baseInterval, CLOSED_REFRESH_MS);
+  }
+
+  return baseInterval;
+}
+
+function areChartPointsEqual(previous: ChartPoint[], next: ChartPoint[]) {
+  if (previous === next) return true;
+
+  if (previous.length !== next.length) return false;
+
+  return previous.every((point, index) => {
+    const other = next[index];
+
+    return (
+      point.timestampMs === other.timestampMs &&
+      point.price === other.price &&
+      point.open === other.open &&
+      point.high === other.high &&
+      point.low === other.low &&
+      point.close === other.close
+    );
+  });
+}
+
+function areMarketItemsEqual(previous: MarketItem, next: MarketItem) {
+  return (
+    previous.id === next.id &&
+    previous.name === next.name &&
+    previous.displaySymbol === next.displaySymbol &&
+    previous.value === next.value &&
+    previous.change === next.change &&
+    previous.percent === next.percent &&
+    previous.isPositive === next.isPositive &&
+    previous.rawPrice === next.rawPrice &&
+    previous.previousClose === next.previousClose &&
+    previous.referencePrice === next.referencePrice &&
+    previous.referenceType === next.referenceType &&
+    previous.rangeBasePrice === next.rangeBasePrice &&
+    previous.updatedAt === next.updatedAt &&
+    previous.exchangeTimezone === next.exchangeTimezone &&
+    previous.isClosed === next.isClosed &&
+    previous.marketOpenMs === next.marketOpenMs &&
+    previous.marketCloseMs === next.marketCloseMs &&
+    previous.lunchStartMs === next.lunchStartMs &&
+    previous.lunchEndMs === next.lunchEndMs &&
+    areChartPointsEqual(previous.history, next.history)
+  );
 }
 
 export function useMarketQuote(
@@ -94,7 +180,10 @@ export function useMarketQuote(
   initialQuote?: InitialMarketQuote | null,
 ) {
   const [state, setState] = useState<QuoteState>(() => ({
-    data: initialQuote?.data.id === symbol ? initialQuote.data : null,
+    data:
+      range === "1D" && initialQuote?.data.id === symbol
+        ? initialQuote.data
+        : null,
     loading: false,
     error: null,
   }));
@@ -103,29 +192,69 @@ export function useMarketQuote(
     if (!enabled) return;
 
     let disposed = false;
+    let inFlight = false;
+
     let controller: AbortController | null = null;
-    let requestVersion = 0;
+    let timer: number | null = null;
 
-    const interval = getRefreshInterval(range, pollingInterval);
+    let latestData: MarketItem | null = null;
 
-    async function refresh() {
+    const baseInterval = getRefreshInterval(range, pollingInterval);
+
+    function clearTimer() {
+      if (timer !== null) {
+        window.clearTimeout(timer);
+        timer = null;
+      }
+    }
+
+    function scheduleNext() {
+      clearTimer();
+
       if (disposed || document.hidden || !navigator.onLine) {
         return;
       }
 
-      // Cancel any older request for this chart.
-      controller?.abort();
+      const delay = getNextRefreshInterval(latestData, assetType, baseInterval);
+
+      timer = window.setTimeout(() => {
+        timer = null;
+        void refresh();
+      }, delay);
+    }
+
+    async function refresh() {
+      if (disposed || inFlight || document.hidden || !navigator.onLine) {
+        return;
+      }
+
+      clearTimer();
+
+      inFlight = true;
 
       const currentController = new AbortController();
       controller = currentController;
 
-      const version = ++requestVersion;
+      let timedOut = false;
 
-      setState((previous) => ({
-        ...previous,
-        loading: previous.data === null,
-        error: null,
-      }));
+      const timeout = window.setTimeout(() => {
+        timedOut = true;
+        currentController.abort();
+      }, REQUEST_TIMEOUT_MS);
+
+      setState((previous) => {
+        const loading = previous.data === null;
+
+        if (previous.loading === loading && previous.error === null) {
+          return previous;
+        }
+
+        return {
+          ...previous,
+          loading,
+          error: null,
+        };
+      });
 
       try {
         const params = new URLSearchParams({
@@ -157,65 +286,99 @@ export function useMarketQuote(
           range,
         });
 
-        if (disposed || version !== requestVersion) {
+        if (disposed || currentController.signal.aborted) {
           return;
         }
 
-        setState({
-          data: nextData,
-          loading: false,
-          error: null,
+        latestData = nextData;
+
+        setState((previous) => {
+          if (
+            previous.data &&
+            !previous.loading &&
+            previous.error === null &&
+            areMarketItemsEqual(previous.data, nextData)
+          ) {
+            return previous;
+          }
+
+          return {
+            data: nextData,
+            loading: false,
+            error: null,
+          };
         });
       } catch (error) {
-        if (
-          disposed ||
-          currentController.signal.aborted ||
-          version !== requestVersion
-        ) {
+        if (disposed || (currentController.signal.aborted && !timedOut)) {
           return;
         }
 
-        setState((previous) => ({
-          ...previous,
-          loading: false,
-          error:
-            error instanceof Error
-              ? error.message
-              : "Failed to load market data",
-        }));
+        const message = timedOut
+          ? "Market request timed out"
+          : error instanceof Error
+            ? error.message
+            : "Failed to load market data";
+
+        setState((previous) => {
+          if (!previous.loading && previous.error === message) {
+            return previous;
+          }
+
+          return {
+            ...previous,
+            loading: false,
+            error: message,
+          };
+        });
       } finally {
+        window.clearTimeout(timeout);
+
         if (controller === currentController) {
           controller = null;
         }
+
+        inFlight = false;
+
+        if (!disposed) {
+          scheduleNext();
+        }
       }
     }
 
-    function handleReturn() {
-      if (!document.hidden) {
-        void refresh();
+    function handleVisibilityChange() {
+      if (document.hidden) {
+        clearTimer();
+        return;
       }
+
+      void refresh();
     }
 
-    // Fetch immediately when the chart is mounted
-    // or when its symbol/range changes.
+    function handleOnline() {
+      void refresh();
+    }
+
+    function handleOffline() {
+      clearTimer();
+    }
+
     void refresh();
 
-    const timer = window.setInterval(() => {
-      void refresh();
-    }, interval);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
-    document.addEventListener("visibilitychange", handleReturn);
-
-    window.addEventListener("online", handleReturn);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
 
     return () => {
       disposed = true;
+
+      clearTimer();
       controller?.abort();
-      window.clearInterval(timer);
 
-      document.removeEventListener("visibilitychange", handleReturn);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
 
-      window.removeEventListener("online", handleReturn);
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
     };
   }, [
     symbol,

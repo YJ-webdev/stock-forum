@@ -224,7 +224,9 @@ export default function UserMenu({
     let fetching = false;
 
     async function checkUnread() {
-      if (cancelled || fetching) return;
+      if (cancelled || fetching || document.hidden || !navigator.onLine) {
+        return;
+      }
 
       fetching = true;
 
@@ -241,15 +243,24 @@ export default function UserMenu({
       }
     }
 
+    function handleReturn() {
+      void checkUnread();
+    }
+
     void checkUnread();
 
     const intervalId = window.setInterval(() => {
       void checkUnread();
-    }, 30_000);
+    }, 300_000);
+
+    document.addEventListener("visibilitychange", handleReturn);
+    window.addEventListener("online", handleReturn);
 
     return () => {
       cancelled = true;
       window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleReturn);
+      window.removeEventListener("online", handleReturn);
     };
   }, [userId]);
 
