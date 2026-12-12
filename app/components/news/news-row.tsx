@@ -155,10 +155,10 @@ export function NewsRow({ item, showMarket = false }: NewsRowProps) {
             rel="noopener noreferrer"
             aria-label={item.title}
             className="
-              relative hidden h-22.5 w-35
-              shrink-0 overflow-hidden rounded-lg
-              bg-zinc-100 sm:block dark:bg-zinc-800
-            "
+  relative hidden h-22.5 w-35
+  shrink-0 overflow-hidden rounded-lg
+  sm:block
+"
           >
             <Image
               src={item.imageUrl}
