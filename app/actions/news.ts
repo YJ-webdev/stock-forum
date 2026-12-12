@@ -93,7 +93,7 @@ interface IndexNewsProfile {
 
 const MARKETAUX_URL = "https://api.marketaux.com/v1/news/all";
 
-const NEWS_CACHE_TIME_MS = 24 * 60 * 60 * 1000;
+const NEWS_CACHE_TIME_MS = 23 * 60 * 60 * 1000;
 const NEWS_HISTORY_DAYS = 4;
 
 const MARKET_PAGE_NEWS_LIMIT = 3;
@@ -1207,7 +1207,7 @@ async function readRankedMarketNews(
 
 const getCachedMarketNews = unstable_cache(
   readRankedMarketNews,
-  ["market-news-relevance-v2"],
+  ["market-news-relevance-v3"],
   {
     revalidate: 60 * 60,
   },
