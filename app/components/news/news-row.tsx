@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
@@ -23,8 +26,12 @@ interface NewsRowProps {
 }
 
 export function NewsRow({ item, showMarket = false }: NewsRowProps) {
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
+
   const publishedAt = new Date(item.publishedAt);
   const validDate = Number.isFinite(publishedAt.getTime());
+
+  const showImage = Boolean(item.imageUrl) && failedImageUrl !== item.imageUrl;
 
   return (
     <article
@@ -141,7 +148,7 @@ export function NewsRow({ item, showMarket = false }: NewsRowProps) {
         </div>
 
         {/* Image */}
-        {item.imageUrl && (
+        {showImage && item.imageUrl && (
           <a
             href={item.url}
             target="_blank"
@@ -159,6 +166,7 @@ export function NewsRow({ item, showMarket = false }: NewsRowProps) {
               fill
               unoptimized
               sizes="140px"
+              onError={() => setFailedImageUrl(item.imageUrl)}
               className="
                 object-cover
                 transition-transform duration-300
