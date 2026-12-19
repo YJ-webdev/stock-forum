@@ -3,7 +3,9 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { resolveLanguage } from "@/lib/data/languages";
+import { TOP_HEADLINES_LABELS } from "@/lib/data/translations";
+import type { User } from "@/types/user";
 
 import { getMainNews, type HomeMarketHeadline } from "@/app/actions/news";
 
@@ -21,21 +23,29 @@ const MARQUEE_SPEED = 40;
 // Helpers
 // -----------------------------------------------------------------------------
 
-function formatRelativeTime(publishedAt: string, now: number): string {
+function formatRelativeTime(
+  publishedAt: string,
+  now: number,
+  language: string,
+): string {
   const timestamp = new Date(publishedAt).getTime();
 
   if (!Number.isFinite(timestamp)) return "";
 
   const minutes = Math.max(0, Math.floor((now - timestamp) / 60_000));
+  const formatter = new Intl.RelativeTimeFormat(language, {
+    numeric: "auto",
+    style: "short",
+  });
 
-  if (minutes < 1) return "Just now";
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 1) return formatter.format(0, "second");
+  if (minutes < 60) return formatter.format(-minutes, "minute");
 
   const hours = Math.floor(minutes / 60);
 
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return formatter.format(-hours, "hour");
 
-  return `${Math.floor(hours / 24)}d ago`;
+  return formatter.format(-Math.floor(hours / 24), "day");
 }
 
 function cleanHeadline(title: string): string {
@@ -223,11 +233,13 @@ function SlidingHeadline({ title }: { title: string }) {
 function HeadlineItem({
   item,
   now,
+  language,
 }: {
   item: HomeMarketHeadline;
   now: number;
+  language: string;
 }) {
-  const relativeTime = formatRelativeTime(item.publishedAt, now);
+  const relativeTime = formatRelativeTime(item.publishedAt, now, language);
 
   return (
     <li className="min-w-0">
@@ -280,7 +292,13 @@ function HeadlineItem({
 // Top headlines
 // -----------------------------------------------------------------------------
 
-export function TopHeadlines() {
+interface TopHeadlinesProps {
+  user: User | null;
+}
+
+export function TopHeadlines({ user }: TopHeadlinesProps) {
+  const language = resolveLanguage(user?.language);
+  const labels = TOP_HEADLINES_LABELS[language];
   const headingId = useId();
 
   const [items, setItems] = useState<HomeMarketHeadline[]>([]);
@@ -382,7 +400,7 @@ export function TopHeadlines() {
     "
     >
       <h2 id={headingId} className="sr-only">
-        Top Headlines
+        {labels.top_headlines}
       </h2>
 
       {/* Header */}
@@ -394,7 +412,7 @@ export function TopHeadlines() {
         text-muted-foreground/50
       "
       >
-        Top Headlines
+        {labels.top_headlines}
       </p>
 
       {/* Scrollable news list */}
@@ -411,7 +429,12 @@ export function TopHeadlines() {
         ) : items.length > 0 ? (
           <ul className="min-w-0 shrink-0">
             {items.map((item) => (
-              <HeadlineItem key={item.id} item={item} now={now} />
+              <HeadlineItem
+                key={item.id}
+                item={item}
+                now={now}
+                language={language}
+              />
             ))}
           </ul>
         ) : (
@@ -422,7 +445,7 @@ export function TopHeadlines() {
             text-zinc-400 dark:text-zinc-600
           "
           >
-            {hasError ? "Unable to load headlines." : "No recent headlines."}
+            {hasError ? labels.load_error : labels.empty}
           </div>
         )}
       </div>
@@ -438,7 +461,7 @@ export function TopHeadlines() {
           href="/news"
           className="
           flex w-full items-center justify-center
-          gap-1.5 rounded-full
+          rounded-full
           bg-zinc-100 px-4 py-2.5
           text-[13px] font-normal text-zinc-600
           transition-colors
@@ -448,8 +471,7 @@ export function TopHeadlines() {
           dark:hover:text-zinc-100
         "
         >
-          View all news
-          <ChevronRight aria-hidden="true" className="size-3.5" />
+          {labels.view_all_news}
         </Link>
       </div>
     </section>

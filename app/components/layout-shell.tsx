@@ -632,7 +632,7 @@ export default function LayoutShell({ user, children }: LayoutShellProps) {
                       {showLeaderboard && (
                         <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
                           <Suspense fallback={<SideDataLoading />}>
-                            <TopHeadlines />
+                            <TopHeadlines user={user} />
                           </Suspense>
                         </div>
                       )}

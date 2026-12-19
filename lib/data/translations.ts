@@ -8138,3 +8138,86 @@ export const MARKET_NOT_FOUND_LABELS: Record<
     home: "होम",
   },
 };
+
+export const TOP_HEADLINES_LABELS: Record<
+  Language,
+  {
+    top_headlines: string;
+    view_all_news: string;
+    load_error: string;
+    empty: string;
+  }
+> = {
+  en: {
+    top_headlines: "Top Headlines",
+    view_all_news: "View All News",
+    load_error: "Unable to load news.",
+    empty: "No recent news.",
+  },
+  ko: {
+    top_headlines: "주요 뉴스",
+    view_all_news: "전체 뉴스 보기",
+    load_error: "뉴스를 불러올 수 없습니다.",
+    empty: "최근 뉴스가 없습니다.",
+  },
+  ja: {
+    top_headlines: "主要ニュース",
+    view_all_news: "すべてのニュースを見る",
+    load_error: "ニュースを取得できませんでした。",
+    empty: "最新のニュースはありません。",
+  },
+  zh: {
+    top_headlines: "头条新闻",
+    view_all_news: "查看全部新闻",
+    load_error: "无法加载新闻。",
+    empty: "暂无最新新闻。",
+  },
+  de: {
+    top_headlines: "Topmeldungen",
+    view_all_news: "Alle Nachrichten ansehen",
+    load_error: "Nachrichten konnten nicht geladen werden.",
+    empty: "Keine aktuellen Nachrichten.",
+  },
+  fr: {
+    top_headlines: "À la une",
+    view_all_news: "Voir toute l’actualité",
+    load_error: "Impossible de charger les actualités.",
+    empty: "Aucune actualité récente.",
+  },
+  es: {
+    top_headlines: "Titulares",
+    view_all_news: "Ver todas las noticias",
+    load_error: "No se pudieron cargar las noticias.",
+    empty: "No hay noticias recientes.",
+  },
+  pt: {
+    top_headlines: "Destaques",
+    view_all_news: "Ver todas as notícias",
+    load_error: "Não foi possível carregar as notícias.",
+    empty: "Nenhuma notícia recente.",
+  },
+  it: {
+    top_headlines: "In primo piano",
+    view_all_news: "Vedi tutte le notizie",
+    load_error: "Impossibile caricare le notizie.",
+    empty: "Nessuna notizia recente.",
+  },
+  ru: {
+    top_headlines: "Главные новости",
+    view_all_news: "Смотреть все новости",
+    load_error: "Не удалось загрузить новости.",
+    empty: "Нет свежих новостей.",
+  },
+  ar: {
+    top_headlines: "أبرز الأخبار",
+    view_all_news: "عرض جميع الأخبار",
+    load_error: "تعذر تحميل الأخبار.",
+    empty: "لا توجد أخبار حديثة.",
+  },
+  hi: {
+    top_headlines: "प्रमुख समाचार",
+    view_all_news: "सभी समाचार देखें",
+    load_error: "समाचार लोड नहीं हो सके।",
+    empty: "कोई हालिया समाचार नहीं है।",
+  },
+};
