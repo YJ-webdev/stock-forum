@@ -26,6 +26,14 @@ import { SideDataLoading } from "./side-data-loading";
 import type { User } from "@/types/user";
 import dynamic from "next/dynamic";
 
+const TopHeadlines = dynamic(
+  () => import("./main-news").then((module) => module.TopHeadlines),
+  {
+    ssr: false,
+    loading: SideDataLoading,
+  },
+);
+
 const OnboardingCard = dynamic(
   () => import("./onboarding-card").then((module) => module.OnboardingCard),
   {
@@ -621,6 +629,13 @@ export default function LayoutShell({ user, children }: LayoutShellProps) {
                           </Suspense>
                         )}
                       </div>
+                      {showLeaderboard && (
+                        <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+                          <Suspense fallback={<SideDataLoading />}>
+                            <TopHeadlines />
+                          </Suspense>
+                        </div>
+                      )}
                     </div>
                   ) : null
                 }

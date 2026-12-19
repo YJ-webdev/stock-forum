@@ -64,6 +64,7 @@ export interface HomeMarketHeadline {
   title: string;
   summary: string;
   source: string;
+  sourceIcon: string | null;
   url: string;
   publishedAt: string;
 }
@@ -1381,4 +1382,142 @@ export async function getGlobalMarketNews(
   );
 
   return unique.slice(0, target);
+}
+
+// -----------------------------------------------------------------------------
+// Home main news
+// -----------------------------------------------------------------------------
+
+const MAIN_NEWS_LIMIT = 5;
+const MAIN_NEWS_CANDIDATE_LIMIT = 200;
+const MAIN_NEWS_MAX_PER_MARKET = 2;
+const MAIN_NEWS_CACHE_SECONDS = 10 * 60;
+
+async function readMainNews(limit: number): Promise<HomeMarketHeadline[]> {
+  const now = Date.now();
+
+  const items = await prisma.marketNews.findMany({
+    where: {
+      publishedAt: {
+        gte: new Date(now - 48 * 60 * 60 * 1000),
+        lte: new Date(now),
+      },
+    },
+
+    select: {
+      id: true,
+      marketSymbol: true,
+      title: true,
+      summary: true,
+      source: true,
+      sourceIcon: true,
+      url: true,
+      publishedAt: true,
+
+      market: {
+        select: {
+          symbol: true,
+          name: true,
+          assetType: true,
+          timezone: true,
+        },
+      },
+    },
+
+    orderBy: [{ publishedAt: "desc" }, { id: "asc" }],
+    take: MAIN_NEWS_CANDIDATE_LIMIT,
+  });
+
+  const contexts = new Map<string, NewsContext>();
+
+  const ranked = items
+    .map((item) => {
+      let context = contexts.get(item.marketSymbol);
+
+      if (!context) {
+        context = buildNewsContext(item.market);
+        contexts.set(item.marketSymbol, context);
+      }
+
+      const article: MarketauxArticle = {
+        uuid: item.id,
+        title: item.title,
+        description: item.summary,
+        url: item.url,
+        published_at: item.publishedAt.toISOString(),
+      };
+
+      const relevance = calculateArticleRelevance(article, context);
+
+      const ageHours = Math.max(
+        0,
+        (now - item.publishedAt.getTime()) / 3_600_000,
+      );
+
+      const relevanceScore = Math.min(relevance, 200) / 200;
+      const freshnessScore = Math.exp(-ageHours / 24);
+
+      const score = relevanceScore * 0.4 + freshnessScore * 0.6;
+
+      return {
+        item,
+        score,
+        ageHours,
+        relevant: isRelevantMarketArticle(article, context),
+      };
+    })
+    .filter((entry) => entry.relevant)
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.item.publishedAt.getTime() - a.item.publishedAt.getTime(),
+    );
+
+  // Prioritize articles published within the last 24 hours.
+  // Use older articles only when there are not enough recent ones.
+  const prioritized = [
+    ...ranked.filter((entry) => entry.ageHours <= 24),
+    ...ranked.filter((entry) => entry.ageHours > 24),
+  ];
+
+  const unique = deduplicateNews(prioritized.map(({ item }) => item));
+
+  const marketCounts = new Map<string, number>();
+  const selected: HomeMarketHeadline[] = [];
+
+  for (const item of unique) {
+    const count = marketCounts.get(item.marketSymbol) ?? 0;
+
+    if (count >= MAIN_NEWS_MAX_PER_MARKET) {
+      continue;
+    }
+
+    selected.push({
+      id: item.id,
+      title: item.title,
+      summary: item.summary ?? "",
+      source: item.source,
+      sourceIcon: item.sourceIcon,
+      url: item.url,
+      publishedAt: item.publishedAt.toISOString(),
+    });
+
+    marketCounts.set(item.marketSymbol, count + 1);
+
+    if (selected.length >= limit) {
+      break;
+    }
+  }
+
+  return selected;
+}
+
+const getCachedMainNews = unstable_cache(readMainNews, ["home-main-news-v2"], {
+  revalidate: MAIN_NEWS_CACHE_SECONDS,
+});
+
+export async function getMainNews(
+  limit = MAIN_NEWS_LIMIT,
+): Promise<HomeMarketHeadline[]> {
+  return getCachedMainNews(clampNewsLimit(limit, MAIN_NEWS_LIMIT));
 }

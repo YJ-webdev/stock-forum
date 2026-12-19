@@ -3,7 +3,10 @@ export function SideDataLoading() {
     <div
       role="status"
       aria-label="Loading"
-      className="flex min-h-0 w-full flex-1 items-center justify-center"
+      className="
+        flex h-full min-h-0 w-full flex-1
+        items-center justify-center
+      "
     >
       <div
         aria-hidden="true"
